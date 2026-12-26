@@ -1,0 +1,10 @@
+# Every judgement in the project is here, so it can be challenged and changed in one place.
+data_dir: data
+first_cohort: 2001        # industry codes are mostly missing before fiscal 2001
+test_years: [2005, 2006, 2007, 2008]
+window_months: 36         # "bad" = charged off within this many months of approval
+min_bin_share: 0.05       # smallest share of loans in one scorecard bin
+min_iv: 0.01              # drop a variable that separates less than this
+margin: 0.10              # ASSUMPTION: net income on a good loan, share of amount approved
+points: {base_score: 600, base_odds: 50, pdo: 20}
+seed: 0

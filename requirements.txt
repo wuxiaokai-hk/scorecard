@@ -1,0 +1,7 @@
+numpy
+pandas>=2
+scikit-learn>=1.4
+pyyaml
+matplotlib
+reportlab
+pytest
