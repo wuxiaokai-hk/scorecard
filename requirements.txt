@@ -1,6 +1,7 @@
 numpy
 pandas>=2
 scikit-learn>=1.4
+interpret-core
 pyyaml
 matplotlib
 reportlab

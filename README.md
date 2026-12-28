@@ -15,7 +15,7 @@ downturn. Built on about 900,000 real US Small Business Administration (SBA) loa
 3. **Check when a field was written.** `Term` looks like the contract length but appears to have been overwritten when a loan failed. Letting it in lifts AUC from
    about 0.6 to 0.9, so it is banned.
 
-**What it does not do:** ranking single loans is modest (AUC 0.61-0.66), and lifetime losses in the crisis were worse than even the severe scenario.
+**What it does not do:** ranking single loans is modest (AUC 0.61-0.66 for the scorecard, 0.63-0.68 for the best model), and lifetime losses in the crisis were worse than even the severe scenario.
 It suits loss planning, pricing and limits, not automatic decisions.
 
 ## Results
@@ -32,6 +32,20 @@ Every number uses only what was known when each test year began. Years are US fi
 | 2007 | 71,649 | 0.606 (0.602-0.610) | 0.603 | 0.625 | 0.563 | 0.896 |
 | 2008 | 39,458 | 0.643 (0.638-0.648) | 0.639 | 0.667 | 0.600 | 0.918 |
 <!--/RANKING-->
+
+**Do more advanced models help? (AUC)**
+
+<!--MODELS-->
+| Approved in | Scorecard | Boosting | Boosting with fixed directions | Explainable boosting | Home-service: scorecard | Home-service: explainable |
+|---|---|---|---|---|---|---|
+| 2005 | 0.657 | 0.666 | 0.662 | 0.676 | 0.617 | 0.645 |
+| 2006 | 0.626 | 0.639 | 0.632 | 0.642 | 0.584 | 0.599 |
+| 2007 | 0.606 | 0.625 | 0.619 | 0.629 | 0.563 | 0.589 |
+| 2008 | 0.643 | 0.667 | 0.661 | 0.667 | 0.600 | 0.635 |
+<!--/MODELS-->
+
+An explainable boosting model (EBM) beats the scorecard by about 0.02 every year and can still be broken down variable by variable. "Fixed directions" means a bigger
+loan or business may never score as riskier. No model gets above 0.68, which suggests the data is the limit. The scorecard still drives the results below.
 
 **Charged off within 36 months**
 
@@ -58,7 +72,7 @@ Every number uses only what was known when each test year began. Years are US fi
 ## How it works
 
 1. **Loan-years.** Each completed year of a loan's life is one training row, so loans approved recently already teach the model about early losses.
-2. **Scorecard.** Variables are grouped, turned into weight of evidence, and fitted with a logistic regression. Gradient boosting is the challenger.
+2. **Scorecard.** Variables are grouped, turned into weight of evidence, and fitted with a logistic regression. Three kinds of boosting are the challengers.
 3. **Current level.** Yearly PDs are scaled by actual / expected charge-offs in the latest 12 months.
 4. **Scenarios.** Federal Reserve data on business-loan charge-offs sets the multipliers: *downturn* is a return to the average since 1985, *severe* a return to the
    worst four quarters since 1985.
@@ -72,7 +86,7 @@ version's results for those years had already been seen, so this is not a fully 
 ```bash
 pip install -r requirements.txt
 python tools/get_data.py       # about 210 MB
-python -m scorecard.run        # about one minute
+python -m scorecard.run        # about 5-10 minutes
 python -m scorecard.report     # charts, report, summary, tables above
 python -m pytest -q
 ```
@@ -85,7 +99,7 @@ python -m pytest -q
 | Start in fiscal 2001 | Industry codes are missing for about half of earlier loans | `config.yaml` |
 | No state, city or zip | They can stand in for protected groups | `scorecard/data.py` |
 | No bank name | It appears to show the owner after later mergers | `scorecard/data.py` |
-| Logistic scorecard as the main model | Easy to explain and check. Boosting gains 0.01-0.02 AUC | `scorecard/woe.py` |
+| Logistic scorecard as the main model | Easiest to check. The best alternative, an EBM, gains about 0.02 AUC | `scorecard/woe.py` |
 | Scenario weights 60/30/10 | An assumption, used only for expected loss and the cut-off | `config.yaml` |
 | 10% margin | An assumption. The report also shows 5% and 15% | `config.yaml` |
 

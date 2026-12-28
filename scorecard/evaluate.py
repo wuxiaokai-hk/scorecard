@@ -30,6 +30,37 @@ class Boosting:
         return self.m.predict_proba(self._x(d))[:, 1]
 
 
+class FixedDirections(Boosting):
+    """Boosting that may not learn a rule we could not defend: a bigger business never scores as riskier than a smaller one."""
+    RULES = {"amount": -1, "employees": -1, "jobs_created": -1, "jobs_retained": -1}     # -1: more never raises risk
+
+    def __init__(self, cfg):
+        super().__init__(cfg)
+        self.m.set_params(monotonic_cst=self.RULES)
+
+
+class Explainable(Boosting):
+    """Explainable boosting machine: one curve per variable plus five pairs, added up, so every score can be broken down."""
+    def __init__(self, cfg):
+        from interpret.glassbox import ExplainableBoostingClassifier
+        self.extra, self.seed, self.make = [], cfg["seed"], ExplainableBoostingClassifier
+
+    def _x(self, d):
+        return d[self.cols].astype({c: str for c in CATEGORICAL + ["age"]})
+
+    def fit(self, d):
+        self.cols = NUMERIC + CATEGORICAL + ["age"]
+        self.m = self.make(interactions=5, outer_bags=4, max_rounds=2000, n_jobs=-2, random_state=self.seed,
+                           feature_types=["continuous"] * len(NUMERIC) + ["nominal"] * (len(CATEGORICAL) + 1))
+        self.m.fit(self._x(d), d.bad)
+        return self
+
+    def curve(self, name):
+        """Effect of one number on the log-odds of failing, by range."""
+        g = self.m.explain_global().data(self.cols.index(name))
+        return [float(v) for v in g["names"]], [float(v) for v in g["scores"]]
+
+
 def ranking(y, p):
     f, t, _ = roc_curve(y, p)
     a = roc_auc_score(y, p)

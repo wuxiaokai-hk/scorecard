@@ -119,3 +119,17 @@ def test_scenarios_ignore_later_figures_and_are_ordered():
 def test_worst_dollars():
     t = pd.DataFrame({"amount": [20.0, 80.0], "charged_off": [10.0, 30.0], "bad": [1, 1]})
     assert E.worst_dollars(t, np.array([.9, .1])) == (.25, .5)
+
+
+def test_fixed_directions_never_rate_a_bigger_loan_as_riskier(loans):
+    m = E.FixedDirections(CFG).fit(loans)
+    one = pd.concat([loans.iloc[[0]]] * 50, ignore_index=True).assign(amount=np.geomspace(5e3, 2e6, 50))
+    assert (np.diff(m.predict(one)) <= 1e-12).all()
+
+
+def test_explainable_scores_are_the_sum_of_their_parts(loans):
+    pytest.importorskip("interpret")
+    d = loans.assign(age=0)
+    m = E.Explainable(CFG).fit(d)
+    parts = m.m.eval_terms(m._x(d.head(20))).sum(axis=1) + m.m.intercept_[0]
+    assert 1 / (1 + np.exp(-parts)) == pytest.approx(m.predict(d.head(20)))

@@ -34,10 +34,18 @@ def main():
         tr, _ = split(d, y, first, cfg["window_months"])
         v1 = Scorecard(cfg).fit(tr).predict(te)
         lk = E.Boosting(cfg, ["leaky_term"]).fit(rows)
+        more = {}
+        for name, M in (("fixed", E.FixedDirections), ("explainable", E.Explainable)):
+            model = M(cfg).fit(rows)
+            v = E.cumulative(E.by_age(model, te))
+            more[name] = {"auc": E.ranking(te.bad, v)["auc"], "ci": list(E.auc_interval(te.bad, v)),
+                          "home": E.ranking(te.bad[hs], v[hs])["auc"], "worst_dollars": E.worst_dollars(te, v)}
+        R["curve"] = dict(zip(("edges", "effect"), model.curve("amount")))
         by_loans = np.argsort(-p)[:int(.2 * len(te))]
         mean = lambda v: {s: float(x.mean()) for s, x in v.items()}
         r = {"n": len(te), "bads": int(te.bad.sum()), "actual": float(te.bad.mean()), "loan_years": len(rows),
              "scorecard": E.ranking(te.bad, p), "ci": list(E.auc_interval(te.bad, p)), "boosting": E.ranking(te.bad, q),
+             "more": more, "boosting_home": E.ranking(te.bad[hs], q[hs])["auc"],
              "v1": {"auc": E.ranking(te.bad, v1)["auc"], "pd": float(v1.mean()), "worst_dollars": E.worst_dollars(te, v1)},
              "home": {"n": int(hs.sum()), "auc": E.ranking(te.bad[hs], p[hs])["auc"], "ci": list(E.auc_interval(te.bad[hs], p[hs]))},
              "worst_dollars": E.worst_dollars(te, p), "worst_loans_bads": float(te.bad.iloc[by_loans].sum() / te.bad.sum()),
