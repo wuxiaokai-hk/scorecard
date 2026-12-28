@@ -74,3 +74,21 @@ def split(d, year, first_cohort, window=36):
     """Train only on loans whose whole outcome window had ended when `year` began (1 October before)."""
     last = year - 1 - int(np.ceil(window / 12))
     return d[d.fy.between(first_cohort, last)], d[d.fy == year]
+
+
+def loan_years(d, year, first_cohort, years=3):
+    """One row per loan per completed year of life, using everything known when `year` began.
+
+    A loan approved 14 months ago has finished one year, so it already teaches us about first-year risk. This lets the
+    model learn from the newest loans instead of waiting 36 months for each one. `bad` = charged off during that year.
+    `ago` = months between the end of that year of life and the scoring date.
+    """
+    now = pd.Timestamp(year - 1, 10, 1)
+    s = d[(d.fy >= first_cohort) & (d.approved < now)]
+    known = ((now - s.approved).dt.days / 30.4375).to_numpy()
+    m = s.months_to_chargeoff.fillna(np.inf).to_numpy()
+    out = []
+    for k in range(years):
+        i = (known >= 12 * (k + 1)) & (m > 12 * k)
+        out.append(s[i].assign(age=k, bad=(m[i] <= 12 * (k + 1)).astype(int), ago=known[i] - 12 * (k + 1)))
+    return pd.concat(out, ignore_index=True)

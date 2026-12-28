@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 from scorecard import evaluate as E
-from scorecard.data import BANNED, FEATURES, parse_date, prepare, split
+from scorecard.data import BANNED, FEATURES, parse_date, loan_years, prepare, split
 from scorecard.woe import Scorecard, numeric_edges
 
 CFG = {"min_bin_share": .05, "min_iv": .01, "points": {"base_score": 600, "base_odds": 50, "pdo": 20},
@@ -87,7 +87,35 @@ def test_same_population_has_no_drift():
     assert E.psi(x, x) < 1e-6 < .25 < E.psi(x, x + 1)
 
 
-def test_chain_ladder_ignores_events_after_the_scoring_date():
-    base = pd.DataFrame({"fy": [1999] * 4 + [2007] * 2, "months_to_chargeoff": [20, 30, 40, 70, 10, 30.]})
-    changed = base.assign(months_to_chargeoff=[20, 30, 40, 70, 10, 11.])
-    assert E.development(base, 2008) == E.development(changed, 2008)
+def history():
+    return pd.DataFrame({"fy": [2004, 2005, 2006], "approved": pd.to_datetime(["2003-11-01", "2005-06-01", "2006-06-01"]),
+                         "months_to_chargeoff": [20.0, np.nan, np.nan]})
+
+
+def test_loan_years_use_only_completed_years():
+    r = loan_years(history(), 2007, 2001)             # scored on 1 October 2006
+    # loan 1 finishes year 1 and fails in year 2; loan 2 has finished one year; loan 3 has finished none
+    assert list(zip(r.fy, r.age, r.bad)) == [(2004, 0, 0), (2005, 0, 0), (2004, 1, 1)]
+    assert (r.ago >= 0).all()
+
+
+def test_a_failure_after_the_scoring_date_is_not_visible():
+    late = history().assign(months_to_chargeoff=[20.0, 17.0, 5.0])     # both happen after 1 October 2006
+    pd.testing.assert_series_equal(loan_years(late, 2007, 2001).bad, loan_years(history(), 2007, 2001).bad)
+
+
+def test_cumulative_pd():
+    assert E.cumulative(np.array([[.1, .2, 0]]))[0] == pytest.approx(.28)
+
+
+def test_scenarios_ignore_later_figures_and_are_ordered():
+    q = pd.date_range("1985-01-01", "2011-10-01", freq="QS")
+    r = pd.Series(np.where(q < "1992", 2.0, .5), index=q)
+    s = E.scenarios(r, 2007)
+    assert s["baseline"] == 1 < s["downturn"] < s["severe"] == pytest.approx(4)
+    assert E.scenarios(r.where(q <= "2006-04-01", 99.0), 2007) == s
+
+
+def test_worst_dollars():
+    t = pd.DataFrame({"amount": [20.0, 80.0], "charged_off": [10.0, 30.0], "bad": [1, 1]})
+    assert E.worst_dollars(t, np.array([.9, .1])) == (.25, .5)
